@@ -676,3 +676,53 @@ export function resolvePendingSheets(
     parseNotes: newNotes,
   };
 }
+
+const BASELINE_FILE_ALIASES: Record<string, string> = {
+  'Disbursement Report.csv': 'Disbursement_Report.csv',
+  'Loan Demand Collection Report.csv': 'Loan_Demand_Collection_Report.csv',
+};
+
+function matchesSourceFile(recordSourceFile: string, targetFileName: string): boolean {
+  if (recordSourceFile === targetFileName) return true;
+  if (recordSourceFile.startsWith(`${targetFileName} (`)) return true;
+  const alias = BASELINE_FILE_ALIASES[targetFileName];
+  return Boolean(alias && recordSourceFile === alias);
+}
+
+/**
+ * Removes all records and audit notes belonging to `fileName` from `dataset`.
+ * Returns `null` when no rendered files or records remain.
+ */
+export function removeSourceFileFromDataset(
+  dataset: PortfolioDataset,
+  fileName: string
+): PortfolioDataset | null {
+  const disbursements = dataset.disbursements.filter((r) => !matchesSourceFile(r.sourceFile, fileName));
+  const demands = dataset.demands.filter((r) => !matchesSourceFile(r.sourceFile, fileName));
+  const filesLoaded = dataset.filesLoaded.filter((f) => f !== fileName);
+  const parseNotes = dataset.parseNotes.filter((n) => !n.startsWith(`${fileName} [`));
+
+  if (filesLoaded.length === 0 || (disbursements.length === 0 && demands.length === 0)) {
+    return null;
+  }
+
+  const dates = disbursements.map((d) => d.disbursementDate).filter(Boolean).sort();
+  const reportFromDate = demands.length > 0 ? dataset.reportFromDate || dates[0] || '' : dates[0] || '';
+  const reportToDate =
+    demands.length > 0 ? dataset.reportToDate || dates[dates.length - 1] || '' : dates[dates.length - 1] || '';
+
+  const sourceLabel = dataset.isEmbeddedBaseline
+    ? `Baseline CBS Snapshot (${filesLoaded.length} file${filesLoaded.length === 1 ? '' : 's'})`
+    : `Uploaded Reports (${filesLoaded.length} file${filesLoaded.length === 1 ? '' : 's'})`;
+
+  return {
+    ...dataset,
+    sourceLabel,
+    reportFromDate,
+    reportToDate,
+    filesLoaded,
+    disbursements,
+    demands,
+    parseNotes,
+  };
+}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, RefreshCw, Trash2, X } from 'lucide-react';
 import {
   BranchName,
   DataQualityWarning,
@@ -215,6 +215,9 @@ interface DataQualityDrawerProps {
   warnings: DataQualityWarning[];
   parseNotes: string[];
   filesLoaded: string[];
+  cachedAt?: string | null;
+  onRemoveFile?: (fileName: string) => void;
+  onClearAndRefresh?: () => void;
 }
 
 export const DataQualityDrawer: React.FC<DataQualityDrawerProps> = ({
@@ -223,6 +226,9 @@ export const DataQualityDrawer: React.FC<DataQualityDrawerProps> = ({
   warnings,
   parseNotes,
   filesLoaded,
+  cachedAt,
+  onRemoveFile,
+  onClearAndRefresh,
 }) => {
   if (!open) return null;
 
@@ -250,14 +256,50 @@ export const DataQualityDrawer: React.FC<DataQualityDrawerProps> = ({
 
         <div className="p-5 flex-1 overflow-y-auto space-y-5">
           <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-              Loaded Sources ({filesLoaded.length})
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Loaded Sources ({filesLoaded.length})
+              </div>
+              {onClearAndRefresh && filesLoaded.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onClearAndRefresh();
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-[11px] font-medium whitespace-nowrap"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  Clear All &amp; Refresh
+                </button>
+              )}
             </div>
-            <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-300 font-mono">
+            {cachedAt && (
+              <div className="mb-2 text-[11px] text-emerald-700 dark:text-emerald-400">
+                Cached locally in browser ({new Date(cachedAt).toLocaleString()}) — click trash or Clear All &amp; Refresh after review.
+              </div>
+            )}
+            <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300 font-mono">
               {filesLoaded.map((f) => (
-                <li key={f} className="flex items-center gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span className="truncate">{f}</span>
+                <li
+                  key={f}
+                  className="flex items-center justify-between gap-2 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 px-2.5 py-1.5"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span className="truncate">{f}</span>
+                  </div>
+                  {onRemoveFile && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveFile(f)}
+                      className="p-1 rounded-xs text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors shrink-0"
+                      title={`Delete ${f}`}
+                      aria-label={`Delete ${f}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

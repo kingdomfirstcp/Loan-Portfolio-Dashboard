@@ -10,10 +10,12 @@ import {
   LayoutDashboard,
   Menu,
   Moon,
+  RefreshCw,
   RotateCcw,
   Settings,
   ShieldAlert,
   Sun,
+  Trash2,
   TrendingUp,
   Upload,
   UserCheck,
@@ -58,12 +60,17 @@ interface LayoutProps {
   sourceLabel: string;
   reportFromDate: string;
   reportToDate: string;
+  hasDataset: boolean;
   isEmbeddedBaseline: boolean;
+  filesLoaded: string[];
+  cachedAt: string | null;
   warningCount: number;
   onOpenWarnings: () => void;
   onOpenSettings: () => void;
   onUploadFiles: (files: File[]) => void;
   onResetBaseline: () => void;
+  onRemoveFile: (fileName: string) => void;
+  onClearAndRefresh: () => void;
   onExportActivePage: () => void;
   onOpenReportModal: () => void;
   darkMode: boolean;
@@ -89,12 +96,17 @@ export const Layout: React.FC<LayoutProps> = ({
   sourceLabel,
   reportFromDate,
   reportToDate,
+  hasDataset,
   isEmbeddedBaseline,
+  filesLoaded,
+  cachedAt,
   warningCount,
   onOpenWarnings,
   onOpenSettings,
   onUploadFiles,
   onResetBaseline,
+  onRemoveFile,
+  onClearAndRefresh,
   onExportActivePage,
   onOpenReportModal,
   darkMode,
@@ -164,10 +176,46 @@ export const Layout: React.FC<LayoutProps> = ({
         <div className="text-[11px] text-purple-200/75 leading-relaxed">
           <div className="flex items-center gap-1.5 text-purple-50 font-medium">
             <FileSpreadsheet className="w-3.5 h-3.5 text-[#E0AA3E] shrink-0" />
-            <span className="truncate">{isEmbeddedBaseline ? 'Baseline CBS Snapshot' : 'Custom Upload Active'}</span>
+            <span className="truncate">
+              {!hasDataset
+                ? 'Cache Cleared (No Data)'
+                : isEmbeddedBaseline
+                  ? 'Baseline CBS Snapshot'
+                  : 'Cached Upload Active'}
+            </span>
           </div>
-          <div className="mt-0.5 text-purple-300/60">Local browser processing only</div>
+          <div className="mt-0.5 text-purple-300/60">
+            {!hasDataset
+              ? 'Upload .csv / .xlsx reports or load baseline'
+              : !isEmbeddedBaseline && cachedAt
+                ? `Saved in browser cache · ${new Date(cachedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                : 'Local browser processing only'}
+          </div>
         </div>
+
+        {filesLoaded.length > 0 && (
+          <div className="space-y-1 max-h-24 overflow-y-auto pr-0.5" aria-label="Rendered source files">
+            {filesLoaded.map((fileName) => (
+              <div
+                key={fileName}
+                className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-sm bg-[#24133E] border border-[#351F59] text-[11px] text-purple-100"
+              >
+                <span className="truncate font-mono" title={fileName}>
+                  {fileName}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onRemoveFile(fileName)}
+                  className="p-0.5 rounded-xs text-purple-300/70 hover:text-rose-300 hover:bg-rose-950/50 transition-colors shrink-0"
+                  title={`Delete ${fileName} from rendered view`}
+                  aria-label={`Delete ${fileName}`}
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
 
         <input
           ref={fileInputRef}
@@ -210,6 +258,17 @@ export const Layout: React.FC<LayoutProps> = ({
             Baseline
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={onClearAndRefresh}
+          disabled={!hasDataset && !cachedAt}
+          className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md border border-rose-500/35 bg-rose-950/35 hover:bg-rose-950/60 disabled:opacity-40 disabled:pointer-events-none text-rose-200 text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+          title="Delete all rendered files, release browser cache, and refresh"
+        >
+          <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+          Clear &amp; Refresh
+        </button>
       </div>
     </div>
   );
@@ -263,10 +322,23 @@ export const Layout: React.FC<LayoutProps> = ({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                {hasDataset && (
+                  <button
+                    type="button"
+                    onClick={onClearAndRefresh}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-xs font-medium whitespace-nowrap shrink-0 transition-colors"
+                    title="Delete rendered files, release browser cache, and refresh"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden sm:inline">Clear &amp; Refresh</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={onOpenWarnings}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium whitespace-nowrap shrink-0 ${
+                  disabled={!hasDataset}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium whitespace-nowrap shrink-0 disabled:opacity-45 disabled:pointer-events-none ${
                     warningCount > 0
                       ? 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/70'
                       : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -279,7 +351,8 @@ export const Layout: React.FC<LayoutProps> = ({
                 <button
                   type="button"
                   onClick={onExportActivePage}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 transition-colors"
+                  disabled={!hasDataset}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-45 disabled:pointer-events-none text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 transition-colors"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" />
                   Export CSV
@@ -288,7 +361,8 @@ export const Layout: React.FC<LayoutProps> = ({
                 <button
                   type="button"
                   onClick={onOpenReportModal}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#521878] hover:bg-[#642091] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
+                  disabled={!hasDataset}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#521878] hover:bg-[#642091] disabled:opacity-45 disabled:pointer-events-none text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
                 >
                   <FileText className="w-3.5 h-3.5 shrink-0" />
                   PDF Report

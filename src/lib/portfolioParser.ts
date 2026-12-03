@@ -512,46 +512,6 @@ function parseLegacyRows(
   return { kind: 'unknown', disbursements: [], demands: [] };
 }
 
-export async function loadEmbeddedBaselineDataset(): Promise<PortfolioDataset> {
-  const base = import.meta.env.BASE_URL || '/';
-  const [disbResp, demResp] = await Promise.all([
-    fetch(`${base}assets/aistudio/Disbursement_Report_de6e34b1.csv`),
-    fetch(`${base}assets/aistudio/Loan_Demand_Collection_Report_0bc693f4.csv`),
-  ]);
-
-  if (!disbResp.ok || !demResp.ok) {
-    throw new Error('Could not load embedded baseline CSV reports.');
-  }
-
-  const [disbText, demText] = await Promise.all([disbResp.text(), demResp.text()]);
-  const disbMatrix = parseCsvMatrix(disbText);
-  const demMatrix = parseCsvMatrix(demText);
-
-  const disbHeaderIdx = isDisbursementMatrix(disbMatrix);
-  const demHeaderIdx = isDemandMatrix(demMatrix);
-
-  const disbursements = disbHeaderIdx >= 0 ? parseCbsDisbursementMatrix(disbMatrix, disbHeaderIdx, 'Disbursement_Report.csv') : [];
-  const demandParsed =
-    demHeaderIdx >= 0
-      ? parseCbsDemandMatrix(demMatrix, demHeaderIdx, 'Loan_Demand_Collection_Report.csv')
-      : { records: [], fromDate: '', toDate: '' };
-
-  return {
-    sourceLabel: 'Embedded CBS Snapshot (01 Jan 2023 – 02 Dec 2026)',
-    reportFromDate: demandParsed.fromDate || '2023-01-01',
-    reportToDate: demandParsed.toDate || '2026-12-02',
-    loadedAt: new Date().toISOString(),
-    filesLoaded: ['Disbursement Report.csv', 'Loan Demand Collection Report.csv'],
-    isEmbeddedBaseline: true,
-    disbursements,
-    demands: demandParsed.records,
-    formatType: 'cbs_csv',
-    parseNotes: [
-      `Loaded ${disbursements.length.toLocaleString()} disbursement accounts and ${demandParsed.records.length.toLocaleString()} demand/collection accounts locally in browser.`,
-    ],
-  };
-}
-
 export async function parseUploadedFiles(files: File[]): Promise<{
   dataset: PortfolioDataset;
   unresolved: UnresolvedSheetPrompt[];
@@ -642,7 +602,6 @@ export async function parseUploadedFiles(files: File[]): Promise<{
       reportToDate: reportToDate || dates[dates.length - 1] || '',
       loadedAt: new Date().toISOString(),
       filesLoaded,
-      isEmbeddedBaseline: false,
       disbursements,
       demands,
       formatType,
@@ -677,16 +636,10 @@ export function resolvePendingSheets(
   };
 }
 
-const BASELINE_FILE_ALIASES: Record<string, string> = {
-  'Disbursement Report.csv': 'Disbursement_Report.csv',
-  'Loan Demand Collection Report.csv': 'Loan_Demand_Collection_Report.csv',
-};
-
 function matchesSourceFile(recordSourceFile: string, targetFileName: string): boolean {
   if (recordSourceFile === targetFileName) return true;
   if (recordSourceFile.startsWith(`${targetFileName} (`)) return true;
-  const alias = BASELINE_FILE_ALIASES[targetFileName];
-  return Boolean(alias && recordSourceFile === alias);
+  return false;
 }
 
 /**
@@ -711,13 +664,9 @@ export function removeSourceFileFromDataset(
   const reportToDate =
     demands.length > 0 ? dataset.reportToDate || dates[dates.length - 1] || '' : dates[dates.length - 1] || '';
 
-  const sourceLabel = dataset.isEmbeddedBaseline
-    ? `Baseline CBS Snapshot (${filesLoaded.length} file${filesLoaded.length === 1 ? '' : 's'})`
-    : `Uploaded Reports (${filesLoaded.length} file${filesLoaded.length === 1 ? '' : 's'})`;
-
   return {
     ...dataset,
-    sourceLabel,
+    sourceLabel: `Uploaded Reports (${filesLoaded.length} file${filesLoaded.length === 1 ? '' : 's'})`,
     reportFromDate,
     reportToDate,
     filesLoaded,

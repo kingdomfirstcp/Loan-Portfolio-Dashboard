@@ -1,6 +1,6 @@
 # Loan Portfolio Dashboard
 
-An executive loan portfolio management and financial reporting web application. It opens preloaded with embedded Core Banking System (CBS) reporting snapshots and allows managers to upload updated `.csv`, `.xlsx`, or `.xls` Disbursement, Loan Demand Collection, Loan Account, and NPA reports directly in the browser—with zero server uploads required.
+An executive loan portfolio management and financial reporting web application. It opens with no portfolio data loaded. Managers can upload `.csv`, `.xlsx`, or `.xls` Disbursement, Loan Demand Collection, Loan Account, and NPA reports directly in the browser—with zero server uploads required. Uploaded report data is saved in that browser's local cache for later sessions and can be removed with **Clear & Refresh**.
 
 ## Key Capabilities
 

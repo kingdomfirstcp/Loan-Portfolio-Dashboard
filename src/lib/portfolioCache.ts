@@ -3,7 +3,6 @@ import { PortfolioDataset } from '../types/portfolio';
 const DB_NAME = 'kfc_portfolio_cache_v1';
 const STORE_NAME = 'datasets';
 const ACTIVE_UPLOAD_KEY = 'active_upload';
-const WORKSPACE_CLEARED_SESSION_KEY = 'kfc_workspace_cleared_v1';
 
 export interface CachedPortfolioEntry {
   dataset: PortfolioDataset;
@@ -54,72 +53,35 @@ export async function saveUploadedDatasetToCache(dataset: PortfolioDataset): Pro
 }
 
 export async function loadUploadedDatasetFromCache(): Promise<CachedPortfolioEntry | null> {
+  const db = await openCacheDb();
   try {
-    const db = await openCacheDb();
-    try {
-      const result = await new Promise<CachedPortfolioEntry | null>((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readonly');
-        const req = tx.objectStore(STORE_NAME).get(ACTIVE_UPLOAD_KEY);
-        req.onsuccess = () => resolve((req.result as CachedPortfolioEntry | undefined) ?? null);
-        req.onerror = () => reject(req.error ?? new Error('Failed to read dataset from browser cache.'));
-      });
+    const result = await new Promise<CachedPortfolioEntry | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(ACTIVE_UPLOAD_KEY);
+      req.onsuccess = () => resolve((req.result as CachedPortfolioEntry | undefined) ?? null);
+      req.onerror = () => reject(req.error ?? new Error('Failed to read dataset from browser cache.'));
+    });
 
-      if (!result || !result.dataset || !Array.isArray(result.dataset.filesLoaded) || result.dataset.filesLoaded.length === 0) {
-        return null;
-      }
-      return result;
-    } finally {
-      db.close();
+    if (!result || !result.dataset || !Array.isArray(result.dataset.filesLoaded) || result.dataset.filesLoaded.length === 0) {
+      return null;
     }
-  } catch {
-    return null;
+    return result;
+  } finally {
+    db.close();
   }
 }
 
 export async function clearUploadedDatasetCache(): Promise<void> {
+  const db = await openCacheDb();
   try {
-    const db = await openCacheDb();
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).delete(ACTIVE_UPLOAD_KEY);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error ?? new Error('Failed to clear browser cache.'));
-      });
-    } finally {
-      db.close();
-    }
-  } catch {
-    // Ignore IndexedDB cleanup errors if storage is blocked
-  }
-
-  // Also release any Cache Storage entries if present
-  try {
-    if (typeof window !== 'undefined' && 'caches' in window) {
-      const keys = await window.caches.keys();
-      await Promise.all(keys.map((k) => window.caches.delete(k)));
-    }
-  } catch {
-    // Ignore Cache API errors in restricted contexts
-  }
-}
-
-export function isWorkspaceCleared(): boolean {
-  try {
-    return window.sessionStorage.getItem(WORKSPACE_CLEARED_SESSION_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function setWorkspaceCleared(cleared: boolean): void {
-  try {
-    if (cleared) {
-      window.sessionStorage.setItem(WORKSPACE_CLEARED_SESSION_KEY, '1');
-    } else {
-      window.sessionStorage.removeItem(WORKSPACE_CLEARED_SESSION_KEY);
-    }
-  } catch {
-    // Ignore sessionStorage errors
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(ACTIVE_UPLOAD_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Failed to clear uploaded reports from browser cache.'));
+      tx.onabort = () => reject(tx.error ?? new Error('Cache clearing transaction aborted.'));
+    });
+  } finally {
+    db.close();
   }
 }

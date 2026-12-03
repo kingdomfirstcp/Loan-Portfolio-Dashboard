@@ -146,7 +146,6 @@ export interface PortfolioDataset {
   reportToDate: string;
   loadedAt: string;
   filesLoaded: string[];
-  isEmbeddedBaseline: boolean;
   disbursements: RawDisbursementRecord[];
   demands: RawDemandRecord[];
   formatType: 'cbs_csv' | 'legacy_workbook' | 'mixed';

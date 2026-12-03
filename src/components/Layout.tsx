@@ -11,7 +11,6 @@ import {
   Menu,
   Moon,
   RefreshCw,
-  RotateCcw,
   Settings,
   ShieldAlert,
   Sun,
@@ -61,14 +60,12 @@ interface LayoutProps {
   reportFromDate: string;
   reportToDate: string;
   hasDataset: boolean;
-  isEmbeddedBaseline: boolean;
   filesLoaded: string[];
   cachedAt: string | null;
   warningCount: number;
   onOpenWarnings: () => void;
   onOpenSettings: () => void;
   onUploadFiles: (files: File[]) => void;
-  onResetBaseline: () => void;
   onRemoveFile: (fileName: string) => void;
   onClearAndRefresh: () => void;
   onExportActivePage: () => void;
@@ -97,14 +94,12 @@ export const Layout: React.FC<LayoutProps> = ({
   reportFromDate,
   reportToDate,
   hasDataset,
-  isEmbeddedBaseline,
   filesLoaded,
   cachedAt,
   warningCount,
   onOpenWarnings,
   onOpenSettings,
   onUploadFiles,
-  onResetBaseline,
   onRemoveFile,
   onClearAndRefresh,
   onExportActivePage,
@@ -178,16 +173,14 @@ export const Layout: React.FC<LayoutProps> = ({
             <FileSpreadsheet className="w-3.5 h-3.5 text-[#E0AA3E] shrink-0" />
             <span className="truncate">
               {!hasDataset
-                ? 'Cache Cleared (No Data)'
-                : isEmbeddedBaseline
-                  ? 'Baseline CBS Snapshot'
-                  : 'Cached Upload Active'}
+                ? 'No Reports Loaded'
+                : 'Uploaded Reports Active'}
             </span>
           </div>
           <div className="mt-0.5 text-purple-300/60">
             {!hasDataset
-              ? 'Upload .csv / .xlsx reports or load baseline'
-              : !isEmbeddedBaseline && cachedAt
+              ? 'Upload .csv / .xlsx reports to begin'
+              : cachedAt
                 ? `Saved in browser cache · ${new Date(cachedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
                 : 'Local browser processing only'}
           </div>
@@ -236,10 +229,10 @@ export const Layout: React.FC<LayoutProps> = ({
           className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md bg-[#C99322] hover:bg-[#D9A22B] text-slate-950 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
         >
           <Upload className="w-3.5 h-3.5 shrink-0" />
-          Upload Reports (.csv / .xlsx)
+          Upload Reports (.csv / .xlsx / .xls)
         </button>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 gap-2">
           <button
             type="button"
             onClick={onOpenSettings}
@@ -247,15 +240,6 @@ export const Layout: React.FC<LayoutProps> = ({
           >
             <Settings className="w-3.5 h-3.5 shrink-0" />
             Branches
-          </button>
-          <button
-            type="button"
-            onClick={onResetBaseline}
-            className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#351F59] bg-[#24133E] hover:bg-[#2F1B52] text-purple-100 text-xs font-medium whitespace-nowrap shrink-0"
-            title="Reload embedded baseline CSV reports"
-          >
-            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-            Baseline
           </button>
         </div>
 

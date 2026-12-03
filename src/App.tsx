@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, ShieldCheck, Upload } from 'lucide-react';
+import { ShieldCheck, Upload } from 'lucide-react';
 import {
   BranchName,
   Granularity,
@@ -9,17 +9,14 @@ import {
   UnresolvedSheetPrompt,
 } from './types/portfolio';
 import {
-  loadEmbeddedBaselineDataset,
   parseUploadedFiles,
   removeSourceFileFromDataset,
   resolvePendingSheets,
 } from './lib/portfolioParser';
 import {
   clearUploadedDatasetCache,
-  isWorkspaceCleared,
   loadUploadedDatasetFromCache,
   saveUploadedDatasetToCache,
-  setWorkspaceCleared,
 } from './lib/portfolioCache';
 import {
   aggregatePortfolio,
@@ -42,7 +39,6 @@ import { OfficerPerformance } from './components/pages/OfficerPerformance';
 export default function App() {
   const [dataset, setDataset] = useState<PortfolioDataset | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [activePage, setActivePage] = useState<PageId>('overview');
   const [productFilter, setProductFilter] = useState<'All' | ProductCategory>('All');
@@ -70,61 +66,33 @@ export default function App() {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
-  const loadBaseline = async () => {
-    setLoading(true);
-    setLoadError(null);
-    setWorkspaceCleared(false);
-    try {
-      await clearUploadedDatasetCache();
-      const base = await loadEmbeddedBaselineDataset();
-      setDataset(base);
-      setCachedAt(null);
-      setSelectedPeriodKey('');
-      setStatusBanner(null);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Unable to load baseline portfolio reports.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
     let active = true;
     const init = async () => {
       setLoading(true);
-      setLoadError(null);
       try {
-        if (isWorkspaceCleared()) {
-          if (!active) return;
-          setDataset(null);
-          setCachedAt(null);
-          setStatusBanner({
-            text: 'Rendered CSV files cleared and browser cache released. Upload new reports or load the baseline snapshot.',
-            isError: false,
-          });
-          return;
-        }
-
         const cached = await loadUploadedDatasetFromCache();
+        if (!active) return;
         if (cached) {
-          if (!active) return;
           setDataset(cached.dataset);
           setCachedAt(cached.cachedAt);
           setStatusBanner({
             text: `Restored ${cached.dataset.filesLoaded.length} file(s) from browser cache (${cached.dataset.disbursements.length.toLocaleString()} disbursement rows, ${cached.dataset.demands.length.toLocaleString()} demand/NPA rows).`,
             isError: false,
           });
-          return;
+        } else {
+          setDataset(null);
+          setCachedAt(null);
+          setStatusBanner(null);
         }
-
-        const base = await loadEmbeddedBaselineDataset();
-        if (!active) return;
-        setDataset(base);
-        setCachedAt(null);
-        setStatusBanner(null);
       } catch (err) {
         if (!active) return;
-        setLoadError(err instanceof Error ? err.message : 'Unable to load baseline portfolio reports.');
+        setDataset(null);
+        setCachedAt(null);
+        setStatusBanner({
+          text: `Could not read uploaded reports from this browser's cache: ${err instanceof Error ? err.message : 'Unknown storage error.'}`,
+          isError: true,
+        });
       } finally {
         if (active) setLoading(false);
       }
@@ -164,21 +132,14 @@ export default function App() {
           isError: false,
         });
       } else {
-        setWorkspaceCleared(false);
-        let nextCachedAt: string | null = null;
-        try {
-          const cached = await saveUploadedDatasetToCache(parsed.dataset);
-          nextCachedAt = cached.cachedAt;
-        } catch {
-          // Continue even if IndexedDB storage is unavailable
-        }
+        const cached = await saveUploadedDatasetToCache(parsed.dataset);
         setDataset(parsed.dataset);
-        setCachedAt(nextCachedAt);
+        setCachedAt(cached.cachedAt);
         setSelectedPeriodKey('');
         setProductFilter('All');
         setBranchFilter('All');
         setStatusBanner({
-          text: `Loaded ${parsed.dataset.disbursements.length.toLocaleString()} disbursement rows and ${parsed.dataset.demands.length.toLocaleString()} demand/NPA rows locally${nextCachedAt ? ' (kept in browser cache until released)' : ''}.`,
+          text: `Loaded and saved ${parsed.dataset.disbursements.length.toLocaleString()} disbursement rows and ${parsed.dataset.demands.length.toLocaleString()} demand/NPA rows in this browser's cache.`,
           isError: false,
         });
       }
@@ -192,54 +153,56 @@ export default function App() {
 
   const handleRemoveFile = async (fileName: string) => {
     if (!dataset) return;
-    const nextDataset = removeSourceFileFromDataset(dataset, fileName);
+    try {
+      const nextDataset = removeSourceFileFromDataset(dataset, fileName);
+      if (!nextDataset) {
+        await clearUploadedDatasetCache();
+        setDataset(null);
+        setCachedAt(null);
+        setWarningsOpen(false);
+        setReportModalOpen(false);
+        setProductFilter('All');
+        setBranchFilter('All');
+        setGranularity('Monthly');
+        setSelectedPeriodKey('');
+        setStatusBanner({
+          text: `Deleted "${fileName}" and cleared the uploaded reports from this browser.`,
+          isError: false,
+        });
+        return;
+      }
 
-    if (!nextDataset) {
-      await clearUploadedDatasetCache();
-      setWorkspaceCleared(true);
-      setDataset(null);
-      setCachedAt(null);
-      setWarningsOpen(false);
-      setReportModalOpen(false);
-      setProductFilter('All');
-      setBranchFilter('All');
-      setGranularity('Monthly');
+      const cached = await saveUploadedDatasetToCache(nextDataset);
+      setDataset(nextDataset);
+      setCachedAt(cached.cachedAt);
       setSelectedPeriodKey('');
       setStatusBanner({
-        text: `Deleted "${fileName}" and released browser cache. All rendered files removed.`,
+        text: `Deleted "${fileName}" from the active reports and updated the browser cache.`,
         isError: false,
       });
-      return;
+    } catch (err) {
+      setStatusBanner({
+        text: err instanceof Error ? err.message : `Could not update the browser cache after deleting "${fileName}".`,
+        isError: true,
+      });
     }
-
-    let nextCachedAt: string | null = null;
-    if (!nextDataset.isEmbeddedBaseline) {
-      try {
-        const cached = await saveUploadedDatasetToCache(nextDataset);
-        nextCachedAt = cached.cachedAt;
-      } catch {
-        // Ignore cache write errors
-      }
-    }
-
-    setDataset(nextDataset);
-    setCachedAt(nextCachedAt);
-    setSelectedPeriodKey('');
-    setStatusBanner({
-      text: `Deleted "${fileName}" from rendered view${!nextDataset.isEmbeddedBaseline ? ' and updated browser cache' : ''}.`,
-      isError: false,
-    });
   };
 
   const handleClearAndRefresh = async () => {
-    await clearUploadedDatasetCache();
-    setWorkspaceCleared(true);
-    setDataset(null);
-    setPendingUpload(null);
-    setCachedAt(null);
-    setWarningsOpen(false);
-    setReportModalOpen(false);
-    window.location.reload();
+    try {
+      await clearUploadedDatasetCache();
+      setDataset(null);
+      setPendingUpload(null);
+      setCachedAt(null);
+      setWarningsOpen(false);
+      setReportModalOpen(false);
+      window.location.reload();
+    } catch (err) {
+      setStatusBanner({
+        text: err instanceof Error ? `Could not clear uploaded reports from this browser: ${err.message}` : 'Could not clear uploaded reports from this browser.',
+        isError: true,
+      });
+    }
   };
 
   const handleExportActivePage = () => {
@@ -401,31 +364,11 @@ export default function App() {
             Kingdom First Capital Ltd
           </div>
           <div className="text-sm font-semibold text-slate-900 dark:text-white">
-            Parsing loan disbursement & demand collection reports…
+            Checking this browser for saved reports…
           </div>
           <div className="h-2 w-full rounded-xs bg-slate-100 dark:bg-slate-800 overflow-hidden">
             <div className="h-full w-2/3 bg-[#521878] animate-pulse rounded-xs" />
           </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 p-6 flex items-center justify-center">
-        <div className="w-full max-w-md rounded-lg border border-red-200 dark:border-red-900 bg-white dark:bg-slate-900 p-6 space-y-3">
-          <div className="text-sm font-semibold text-red-700 dark:text-red-400">
-            Portfolio Load Error
-          </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400">{loadError || 'Dataset unavailable.'}</p>
-          <button
-            type="button"
-            onClick={loadBaseline}
-            className="px-3.5 py-2 rounded-md bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
-          >
-            Retry Loading Baseline
-          </button>
         </div>
       </div>
     );
@@ -452,19 +395,12 @@ export default function App() {
         reportFromDate={dataset?.reportFromDate ?? ''}
         reportToDate={dataset?.reportToDate ?? ''}
         hasDataset={Boolean(dataset && aggregated)}
-        isEmbeddedBaseline={dataset?.isEmbeddedBaseline ?? false}
         filesLoaded={dataset?.filesLoaded ?? []}
         cachedAt={cachedAt}
         warningCount={aggregated?.warnings.length ?? 0}
         onOpenWarnings={() => setWarningsOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onUploadFiles={handleUploadFiles}
-        onResetBaseline={() => {
-          setProductFilter('All');
-          setBranchFilter('All');
-          setGranularity('Monthly');
-          loadBaseline();
-        }}
         onRemoveFile={handleRemoveFile}
         onClearAndRefresh={handleClearAndRefresh}
         onExportActivePage={handleExportActivePage}
@@ -483,10 +419,10 @@ export default function App() {
               </div>
               <div className="space-y-1.5">
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  No Rendered CSV / Workbook Files Active
+                  No Reports Loaded
                 </h2>
                 <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Uploaded reports are kept in local browser cache while you review them and can be deleted individually or released anytime with <span className="font-semibold">Clear &amp; Refresh</span>.
+                  Upload the CBS reports you need to review. Reports are processed and saved in this browser only, and can be removed here or cleared with <span className="font-semibold">Clear &amp; Refresh</span>.
                 </p>
               </div>
               <input
@@ -508,20 +444,7 @@ export default function App() {
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#C99322] hover:bg-[#D9A22B] text-slate-950 text-xs font-semibold transition-colors"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  Upload Reports (.csv / .xlsx)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProductFilter('All');
-                    setBranchFilter('All');
-                    setGranularity('Monthly');
-                    loadBaseline();
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium transition-colors"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Load Baseline Snapshot
+                  Upload Reports (.csv / .xlsx / .xls)
                 </button>
               </div>
             </div>
@@ -569,22 +492,22 @@ export default function App() {
           prompts={pendingUpload.unresolved}
           onApply={async (resolved) => {
             const finalDataset = resolvePendingSheets(pendingUpload.dataset, resolved);
-            setWorkspaceCleared(false);
-            let nextCachedAt: string | null = null;
             try {
               const cached = await saveUploadedDatasetToCache(finalDataset);
-              nextCachedAt = cached.cachedAt;
-            } catch {
-              // Ignore cache write errors
+              setDataset(finalDataset);
+              setCachedAt(cached.cachedAt);
+              setPendingUpload(null);
+              setSelectedPeriodKey('');
+              setStatusBanner({
+                text: `Completed import and saved ${finalDataset.disbursements.length.toLocaleString()} disbursement rows and ${finalDataset.demands.length.toLocaleString()} demand/NPA rows in this browser's cache.`,
+                isError: false,
+              });
+            } catch (err) {
+              setStatusBanner({
+                text: err instanceof Error ? `Could not save uploaded reports in this browser's cache: ${err.message}` : 'Could not save uploaded reports in this browser\'s cache.',
+                isError: true,
+              });
             }
-            setDataset(finalDataset);
-            setCachedAt(nextCachedAt);
-            setPendingUpload(null);
-            setSelectedPeriodKey('');
-            setStatusBanner({
-              text: `Completed import of ${finalDataset.disbursements.length.toLocaleString()} disbursement rows and ${finalDataset.demands.length.toLocaleString()} demand/NPA rows${nextCachedAt ? ' (kept in browser cache until released)' : ''}.`,
-              isError: false,
-            });
           }}
           onCancel={() => {
             setPendingUpload(null);
